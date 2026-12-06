@@ -116,3 +116,12 @@ func (s *Service) SyncGroups(
 		lastSyncChange,
 	)
 }
+
+func (s *Service) ResetSync(
+	sotID string,
+) error {
+	return s.syncService.DeleteByEntityPrefix(
+		sotID,
+		"vault",
+	)
+}
