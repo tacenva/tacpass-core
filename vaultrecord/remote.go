@@ -5,6 +5,7 @@ import (
 
 	"github.com/tacenva/database"
 	tacenvaentity "github.com/tacenva/tacenva-core/entity"
+	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacpass-core/contract"
 	"github.com/tacenva/tacpass-core/errormessage"
@@ -13,6 +14,7 @@ import (
 type Remote struct {
 	syncService *sync.Service
 	repository  *repository
+	coordinator *snapshot.Coordinator
 
 	vaultDir        string
 	vaultRecordFile *database.DatabaseFile
@@ -26,16 +28,17 @@ type Remote struct {
 
 func NewRemoteService(
 	repository *repository,
-
 	vaultAccessExists func(
 		vaultID string,
 		accessGroupID string,
 	) (bool, error),
+	coordinator *snapshot.Coordinator,
 ) *Remote {
 	return &Remote{
 		repository:        repository,
 		syncService:       repository.syncService,
 		vaultAccessExists: vaultAccessExists,
+		coordinator:       coordinator,
 	}
 }
 
@@ -76,9 +79,10 @@ func (s *Remote) StoreBlob(
 	vaultID string,
 	data []byte,
 ) error {
-	if err := s.verifyWriterAccess(
-		authorizer,
-	); err != nil {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
+	if err := s.verifyWriterAccess(authorizer); err != nil {
 		return err
 	}
 
@@ -89,12 +93,7 @@ func (s *Remote) StoreBlob(
 
 	db := database.New(s.vaultDir)
 
-	err := db.Write(vaultID, data)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return db.Write(vaultID, data)
 }
 
 func (s *Remote) GetChangesAfter(
@@ -118,6 +117,9 @@ func (s *Remote) SyncOnSot(
 	limit int64,
 	replicaChanges *contract.PendingVaultRecordChange,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	vaultID = strings.TrimSpace(vaultID)
 
 	if vaultID == "" {

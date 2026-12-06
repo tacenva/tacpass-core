@@ -1,10 +1,11 @@
 package app
 
 import (
-	"github.com/tacenva/database"
 	"github.com/tacenva/tacenva-core/accesscontrol"
 	tacenvaapp "github.com/tacenva/tacenva-core/app"
 	"github.com/tacenva/tacenva-core/auth"
+	"github.com/tacenva/tacenva-core/backup"
+	"github.com/tacenva/tacenva-core/config"
 	"github.com/tacenva/tacpass-core/internal/vaultaccess"
 	"github.com/tacenva/tacpass-core/vault"
 	"github.com/tacenva/tacpass-core/vaultrecord"
@@ -17,30 +18,36 @@ type Services struct {
 	Vault         *vault.Service
 	VaultAccess   *vaultaccess.Service
 	VaultRecord   *vaultrecord.Service
+
+	Backup *backup.Service
 }
 
 func NewServices(
-	sqliteDB *gorm.DB,
-	tacenvaDB *database.DB,
-	sotIdentity string,
-) *Services {
-	tacenvaService := tacenvaapp.NewServices(
-		sqliteDB,
-		tacenvaDB,
-		sotIdentity,
+	appDB *gorm.DB,
+	backupDB *gorm.DB,
+	cfg *config.Config,
+) (*Services, error) {
+	tacenvaService, err := tacenvaapp.NewServices(
+		appDB,
+		backupDB,
+		cfg,
 	)
+	if err != nil {
+		return nil, err
+	}
 
 	vaultAccessService := vaultaccess.NewService(
-		vaultaccess.NewRepository(sqliteDB),
+		vaultaccess.NewRepository(appDB),
 		tacenvaService.AccessControl.PublicKeyOfGroups,
 		tacenvaService.AccessControl.List,
 		tacenvaService.AccessControl.SyncGroups,
 	)
 
 	vaultService := vault.NewService(
-		vault.NewRepository(sqliteDB),
+		vault.NewRepository(appDB),
 		vaultAccessService,
 		tacenvaService.SyncService,
+		tacenvaService.Coordinator,
 	)
 
 	vaultRecordService := vaultService.GetVaultRecordService()
@@ -51,5 +58,6 @@ func NewServices(
 		Vault:         vaultService,
 		VaultAccess:   vaultAccessService,
 		VaultRecord:   vaultRecordService,
-	}
+		Backup:        tacenvaService.BackupService,
+	}, nil
 }

@@ -6,6 +6,7 @@ import (
 
 	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	"github.com/tacenva/tacenva-core/genericerror"
+	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/util/credential"
 	"github.com/tacenva/tacpass-core/contract"
@@ -21,6 +22,7 @@ type SotService struct {
 	vaultaccessService *vaultaccess.Service
 	vaultRecordService *vaultrecord.Service
 	syncService        *sync.Service
+	coordinator        *snapshot.Coordinator
 
 	vaultDir *string
 }
@@ -34,12 +36,14 @@ func NewSotService(
 	vaultaccessService *vaultaccess.Service,
 	vaultRecordService *vaultrecord.Service,
 	syncService *sync.Service,
+	coordinator *snapshot.Coordinator,
 ) *SotService {
 	return &SotService{
 		repository:         repository,
 		vaultaccessService: vaultaccessService,
 		vaultRecordService: vaultRecordService,
 		syncService:        syncService,
+		coordinator:        coordinator,
 	}
 }
 
@@ -53,6 +57,7 @@ func (s *SotService) create(
 		groupIDs = append(groupIDs, vaultAccess.AccessGroupID)
 	}
 	vault.GroupIDs = groupIDs
+
 	if err := s.repository.Create(tx, vault); err != nil {
 		return err
 	}
@@ -60,6 +65,7 @@ func (s *SotService) create(
 	if err := s.vaultaccessService.Sync(tx, vault.ID, vaultAccessList); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -68,9 +74,10 @@ func (s *SotService) Create(
 	vault *tacpassentity.Vault,
 	lastChangeID *string,
 ) error {
-	if err := s.verifyWriterAccess(
-		authorizedUser,
-	); err != nil {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
+	if err := s.verifyWriterAccess(authorizedUser); err != nil {
 		return err
 	}
 
@@ -87,17 +94,24 @@ func (s *SotService) Create(
 		return err
 	}
 
-	vaultAccessList, err := s.vaultaccessService.Generate(publicKeyOfGroups, []byte(unwrappedVaultKey))
+	vaultAccessList, err := s.vaultaccessService.Generate(
+		publicKeyOfGroups,
+		[]byte(unwrappedVaultKey),
+	)
 	if err != nil {
 		return err
 	}
 
-	err = s.repository.db.Transaction(func(tx *gorm.DB) error {
-		err := s.create(tx, vault, vaultAccessList)
-		if err != nil {
+	return s.repository.db.Transaction(func(tx *gorm.DB) error {
+		if err := s.create(tx, vault, vaultAccessList); err != nil {
 			return err
 		}
-		if err := s.vaultRecordService.Local.Init(*s.vaultDir, vault.ID, unwrappedVaultKey); err != nil {
+
+		if err := s.vaultRecordService.Local.Init(
+			*s.vaultDir,
+			vault.ID,
+			unwrappedVaultKey,
+		); err != nil {
 			return err
 		}
 
@@ -115,8 +129,6 @@ func (s *SotService) Create(
 
 		return nil
 	})
-
-	return err
 }
 
 func (s *SotService) update(
@@ -137,6 +149,7 @@ func (s *SotService) update(
 		groupIDs = append(groupIDs, vaultAccess.AccessGroupID)
 	}
 	vault.GroupIDs = groupIDs
+
 	result := s.repository.Update(tx, vault)
 	if result.Error != nil {
 		return result.Error
@@ -155,14 +168,14 @@ func (s *SotService) Update(
 	unwrappedVaultkey []byte,
 	lastChangeID *string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	if vault == nil {
 		return errormessage.ErrNotFound
 	}
 
-	if err := s.verifyVaultAccess(
-		authorizedUser,
-		vault.ID,
-	); err != nil {
+	if err := s.verifyVaultAccess(authorizedUser, vault.ID); err != nil {
 		return err
 	}
 
@@ -177,14 +190,16 @@ func (s *SotService) Update(
 		return err
 	}
 
-	vaultAccessList, err := s.vaultaccessService.Generate(publicKeyOfGroups, unwrappedVaultkey)
+	vaultAccessList, err := s.vaultaccessService.Generate(
+		publicKeyOfGroups,
+		unwrappedVaultkey,
+	)
 	if err != nil {
 		return err
 	}
 
 	return s.repository.db.Transaction(func(tx *gorm.DB) error {
-		err := s.update(tx, vault, vaultAccessList)
-		if err != nil {
+		if err := s.update(tx, vault, vaultAccessList); err != nil {
 			return err
 		}
 
@@ -204,10 +219,7 @@ func (s *SotService) delete(
 	tx *gorm.DB,
 	vaultID string,
 ) error {
-	if err := s.repository.Delete(
-		tx,
-		vaultID,
-	); err != nil {
+	if err := s.repository.Delete(tx, vaultID); err != nil {
 		return err
 	}
 
@@ -227,10 +239,10 @@ func (s *SotService) Delete(
 	sotID string,
 	lastChangeID *string,
 ) error {
-	if err := s.verifyVaultAccess(
-		authorizedUser,
-		vaultID,
-	); err != nil {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
+	if err := s.verifyVaultAccess(authorizedUser, vaultID); err != nil {
 		return err
 	}
 
@@ -244,8 +256,7 @@ func (s *SotService) Delete(
 	}
 
 	return s.repository.db.Transaction(func(tx *gorm.DB) error {
-		err := s.delete(tx, vault.ID)
-		if err != nil {
+		if err := s.delete(tx, vault.ID); err != nil {
 			return err
 		}
 
@@ -283,8 +294,10 @@ func (s *SotService) applyChanges(
 	appliedChanges *contract.PendingVaultChange,
 ) error {
 	syncChanges := appliedChanges.SyncChanges
+
 	for _, change := range syncChanges {
 		vaultID := change.EntityID
+
 		switch change.Operation {
 		case tacenvaentity.OperationCreate:
 			existData, exist := appliedChanges.VaultChangeDataList[vaultID]
@@ -292,8 +305,11 @@ func (s *SotService) applyChanges(
 				continue
 			}
 
-			err := s.create(tx, &existData.Vault, existData.VaultAccessList)
-			if err != nil {
+			if err := s.create(
+				tx,
+				&existData.Vault,
+				existData.VaultAccessList,
+			); err != nil {
 				return err
 			}
 
@@ -303,14 +319,16 @@ func (s *SotService) applyChanges(
 				continue
 			}
 
-			err := s.update(tx, &existData.Vault, existData.VaultAccessList)
-			if err != nil {
+			if err := s.update(
+				tx,
+				&existData.Vault,
+				existData.VaultAccessList,
+			); err != nil {
 				return err
 			}
 
 		case tacenvaentity.OperationDelete:
-			err := s.delete(tx, vaultID)
-			if err != nil {
+			if err := s.delete(tx, vaultID); err != nil {
 				return err
 			}
 		}
@@ -405,9 +423,10 @@ func (s *SotService) Sync(
 	limit int64,
 	replicaChanges *contract.PendingVaultChange,
 ) (*contract.PendingVaultChange, error) {
-	if err := s.verifyWriterAccess(
-		authorizedUser,
-	); err != nil {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
+	if err := s.verifyWriterAccess(authorizedUser); err != nil {
 		return nil, err
 	}
 
@@ -418,8 +437,6 @@ func (s *SotService) Sync(
 	if err != nil {
 		return nil, err
 	}
-	// debug.LogJSON("Replica changes", replicaChanges)
-	// debug.LogJSON("Allowed changes", allowedChanges)
 
 	sotChanges, err := s.GetChangesAfter(
 		authorizedUser,
@@ -437,7 +454,6 @@ func (s *SotService) Sync(
 		sotChanges.VaultChangeDataList,
 		nil,
 	)
-	// debug.LogJSON("applied changes", appliedChanges)
 
 	err = s.repository.db.Transaction(func(tx *gorm.DB) error {
 		if err := s.applyChanges(
@@ -445,7 +461,8 @@ func (s *SotService) Sync(
 			&contract.PendingVaultChange{
 				SyncChanges:         appliedChanges,
 				VaultChangeDataList: appliedData,
-			}); err != nil {
+			},
+		); err != nil {
 			return err
 		}
 
@@ -471,7 +488,6 @@ func (s *SotService) GetWrappedKey(
 		vaultID,
 		authorizedUser.AccessUnit.GroupID,
 	)
-
 	if err != nil {
 		return "", err
 	}

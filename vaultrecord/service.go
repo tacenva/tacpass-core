@@ -2,6 +2,8 @@ package vaultrecord
 
 import (
 	"errors"
+
+	"github.com/tacenva/tacenva-core/snapshot"
 )
 
 var (
@@ -14,9 +16,11 @@ var (
 const syncEntityVaultRecord = "vault_record"
 
 type Service struct {
-	repository *repository
-	Local      *Local
-	Remote     *Remote
+	repository  *repository
+	coordinator *snapshot.Coordinator
+
+	Local  *Local
+	Remote *Remote
 
 	vaultAccessExists func(
 		vaultID string,
@@ -26,24 +30,33 @@ type Service struct {
 
 func NewService(
 	repository *repository,
-
 	vaultAccessExists func(
 		vaultID string,
 		accessGroupID string,
 	) (bool, error),
+	coordinator *snapshot.Coordinator,
 ) *Service {
 	return &Service{
+		repository:  repository,
+		coordinator: coordinator,
+
 		Local: NewLocalService(
 			repository,
+			coordinator,
 		),
 
 		Remote: NewRemoteService(
 			repository,
 			vaultAccessExists,
+			coordinator,
 		),
+
+		vaultAccessExists: vaultAccessExists,
 	}
 }
 
+// Destroy is called by an enclosing vault operation.
+// The caller must already hold the snapshot write lock.
 func (s *Service) Destroy(
 	vaultDir string,
 	vaultID string,

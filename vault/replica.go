@@ -9,6 +9,7 @@ import (
 	"github.com/oklog/ulid/v2"
 	"github.com/tacenva/database"
 	tacenvaentity "github.com/tacenva/tacenva-core/entity"
+	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/transactionmanager"
 	"github.com/tacenva/tacenva-core/util/credential"
@@ -25,27 +26,37 @@ type ReplicaService struct {
 	vaultRecordService *vaultrecord.Service
 	syncService        *sync.Service
 	repository         *repository
+	coordinator        *snapshot.Coordinator
 
 	currentVaultDir *string
 	tacenvaDB       *database.DB
 	vaultFile       *database.DatabaseFile
+	changeBy        string
 }
 
 func NewReplicaService(
 	repository *repository,
 	vaultRecordService *vaultrecord.Service,
 	syncService *sync.Service,
+	coordinator *snapshot.Coordinator,
 ) *ReplicaService {
 	return &ReplicaService{
 		vaultRecordService: vaultRecordService,
 		syncService:        syncService,
 		repository:         repository,
+		coordinator:        coordinator,
+		changeBy:           "local",
 	}
 }
 
 func (s *ReplicaService) SetConfig(vaultDir, masterKey string) error {
 	db := database.New(vaultDir)
-	vaultFile, err := db.File("vault", masterKey, database.FileModeOpenOrCreate)
+
+	vaultFile, err := db.File(
+		"vault",
+		masterKey,
+		database.FileModeOpenOrCreate,
+	)
 	if err != nil {
 		return err
 	}
@@ -61,9 +72,11 @@ func (s *ReplicaService) Create(
 	vault *tacpassentity.Vault,
 	sotID string,
 	lastChangeID *string,
-
 	keyPairOfAccessGroup *keyring.KeyPair,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	vault.Name = strings.TrimSpace(vault.Name)
 	if vault.Name == "" {
 		return errormessage.ErrNameEmpty
@@ -79,14 +92,16 @@ func (s *ReplicaService) Create(
 	}
 
 	wrappedVaultKey, err := keyPairOfAccessGroup.Seal([]byte(vaultKey))
+	if err != nil {
+		return err
+	}
 	vault.WrappedKey = wrappedVaultKey
 
 	err = transactionmanager.Transaction(
 		s.repository.db,
 		s.vaultFile,
 		func(gormTx *gorm.DB, fileTx *database.DatabaseFile) error {
-			err = fileTx.Insert(vault).Error
-			if err != nil {
+			if err := fileTx.Insert(vault).Error; err != nil {
 				return err
 			}
 
@@ -97,17 +112,23 @@ func (s *ReplicaService) Create(
 				vault.ID,
 				tacenvaentity.OperationCreate,
 				sotID,
-				"",
+				s.changeBy,
 			); err != nil {
 				return err
 			}
+
 			return nil
-		})
+		},
+	)
 	if err != nil {
 		return err
 	}
 
-	if err := s.vaultRecordService.Local.Init(*s.currentVaultDir, vault.ID, vaultKey); err != nil {
+	if err := s.vaultRecordService.Local.Init(
+		*s.currentVaultDir,
+		vault.ID,
+		vaultKey,
+	); err != nil {
 		return err
 	}
 
@@ -119,6 +140,9 @@ func (s *ReplicaService) Update(
 	sotID string,
 	lastChangeID *string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	vault.ID = strings.TrimSpace(vault.ID)
 	vault.Name = strings.TrimSpace(vault.Name)
 
@@ -146,12 +170,14 @@ func (s *ReplicaService) Update(
 				vault.ID,
 				tacenvaentity.OperationUpdate,
 				sotID,
-				"local",
+				s.changeBy,
 			); err != nil {
 				return err
 			}
+
 			return nil
-		})
+		},
+	)
 }
 
 func (s *ReplicaService) Delete(
@@ -159,6 +185,9 @@ func (s *ReplicaService) Delete(
 	sotID string,
 	lastChangeID *string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	vaultID = strings.TrimSpace(vaultID)
 
 	if vaultID == "" {
@@ -180,13 +209,14 @@ func (s *ReplicaService) Delete(
 				vaultID,
 				tacenvaentity.OperationDelete,
 				sotID,
-				"",
+				s.changeBy,
 			); err != nil {
 				return err
 			}
 
 			return nil
-		})
+		},
+	)
 	if err != nil {
 		return err
 	}
@@ -205,6 +235,7 @@ func (s *ReplicaService) List(
 	groupID string,
 ) ([]tacpassentity.Vault, error) {
 	var vaultList []tacpassentity.Vault
+
 	err := s.vaultFile.FindWhere(&vaultList, func(m map[string]any) bool {
 		groupIDs, ok := m["group_ids"].([]any)
 		if !ok {
@@ -224,7 +255,6 @@ func (s *ReplicaService) List(
 		return nil, err
 	}
 
-	// debug.LogJSON("vault list", vaultList)
 	return vaultList, nil
 }
 
@@ -286,6 +316,7 @@ func (s *ReplicaService) applyChanges(
 	appliedChanges *contract.PendingVaultChange,
 ) error {
 	syncChanges := appliedChanges.SyncChanges
+
 	setVault := func(
 		vaultChangeData *contract.VaultChangeData,
 		accessGroupID string,
@@ -379,6 +410,9 @@ func (s *ReplicaService) Sync(
 	replicaChanges *contract.PendingVaultChange,
 	sotChanges *contract.PendingVaultChange,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	var sotSyncChanges []tacenvaentity.SyncChange
 	var sotChangeData map[contract.VaultID]contract.VaultChangeData
 
@@ -402,11 +436,15 @@ func (s *ReplicaService) Sync(
 		replicaChangeData,
 		func(mergedData, compData contract.VaultChangeData) bool {
 			if slices.Contains(compData.Vault.GroupIDs, replicaAccessGroupID) {
-				return slices.Contains(mergedData.Vault.GroupIDs, replicaAccessGroupID)
+				return slices.Contains(
+					mergedData.Vault.GroupIDs,
+					replicaAccessGroupID,
+				)
 			}
 			return true
 		},
 	)
+
 	if appliedChanges == nil || appliedData == nil {
 		return nil
 	}
@@ -415,28 +453,16 @@ func (s *ReplicaService) Sync(
 		s.repository.db,
 		s.vaultFile,
 		func(gormTx *gorm.DB, fileTx *database.DatabaseFile) error {
-			// for id, data := range appliedData {
-			// 	log.Printf(
-			// 		"vault map key=%s vault ID=%s name=%s access count=%d",
-			// 		id,
-			// 		data.Vault.ID,
-			// 		data.Vault.Name,
-			// 		len(data.VaultAccessList),
-			// 	)
-			// }
-
 			if err := s.applyChanges(
 				fileTx,
 				replicaAccessGroupID,
 				&contract.PendingVaultChange{
 					SyncChanges:         appliedChanges,
 					VaultChangeDataList: appliedData,
-				}); err != nil {
+				},
+			); err != nil {
 				return err
 			}
-
-			// log.Printf("replica access GroupID %s", replicaAccessGroupID)
-			// debug.LogJSON("applied data", appliedData)
 
 			return s.syncService.InsertSyncChanges(
 				gormTx,
@@ -444,7 +470,8 @@ func (s *ReplicaService) Sync(
 				syncEntityVault,
 				sotSyncChanges,
 			)
-		})
+		},
+	)
 }
 
 func (s *ReplicaService) GetWrappedKey(
