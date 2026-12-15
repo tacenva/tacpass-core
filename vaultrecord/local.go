@@ -5,6 +5,7 @@ import (
 
 	"github.com/tacenva/database"
 	tacenvaentity "github.com/tacenva/tacenva-core/entity"
+	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/transactionmanager"
 	"github.com/tacenva/tacpass-core/contract"
@@ -15,6 +16,7 @@ import (
 type Local struct {
 	syncService *sync.Service
 	repository  *repository
+	coordinator *snapshot.Coordinator
 
 	currentVaultDir    string
 	vaultID            *string
@@ -29,10 +31,12 @@ type Local struct {
 
 func NewLocalService(
 	repository *repository,
+	coordinator *snapshot.Coordinator,
 ) *Local {
 	return &Local{
 		repository:     repository,
 		syncService:    repository.syncService,
+		coordinator:    coordinator,
 		VaultFileExist: false,
 	}
 }
@@ -80,6 +84,7 @@ func (s *Local) SetConfig(
 	if err := s.OpenVaultDbFile(); err != nil {
 		return err
 	}
+
 	return nil
 }
 
@@ -89,6 +94,8 @@ func (s *Local) SimulateEncryption(
 	return s.vaultRecordFile.SimulateEncryption(record)
 }
 
+// Init is called by an enclosing vault mutation.
+// The caller must already hold the snapshot write lock.
 func (s *Local) Init(
 	vaultDir string,
 	vaultID string,
@@ -118,6 +125,9 @@ func (s *Local) CreateOnSot(
 	lastChangeID *string,
 	changeBy string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	if !authorizer.HasWriteAccess() {
 		return ErrForbidden
 	}
@@ -135,6 +145,9 @@ func (s *Local) CreateOnReplica(
 	data []byte,
 	lastChangeID *string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	return s.create(
 		recordID,
 		data,
@@ -150,6 +163,9 @@ func (s *Local) UpdateOnSot(
 	lastChangeID *string,
 	changeBy string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	if !authorizer.HasWriteAccess() {
 		return ErrForbidden
 	}
@@ -167,6 +183,9 @@ func (s *Local) UpdateOnReplica(
 	data []byte,
 	lastChangeID *string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	return s.update(
 		recordID,
 		data,
@@ -181,6 +200,9 @@ func (s *Local) DeleteOnSot(
 	lastChangeID *string,
 	changeBy string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	if !authorizer.HasWriteAccess() {
 		return ErrForbidden
 	}
@@ -196,6 +218,9 @@ func (s *Local) DeleteOnReplica(
 	recordID string,
 	lastChangeID *string,
 ) error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	return s.delete(
 		recordID,
 		lastChangeID,
@@ -270,6 +295,7 @@ func (s *Local) update(
 			); err != nil {
 				return err
 			}
+
 			return nil
 		},
 	)
@@ -299,6 +325,7 @@ func (s *Local) delete(
 			); err != nil {
 				return err
 			}
+
 			return nil
 		},
 	)
@@ -336,6 +363,9 @@ func (s *Local) SyncOnSot(
 	limit int64,
 	replicaChanges *contract.PendingVaultRecordChange,
 ) (err error) {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	return s.repository.SyncOnSot(
 		authorizer,
 		s.currentVaultDir,
@@ -351,6 +381,9 @@ func (s *Local) SyncOnReplica(
 	changeBase *contract.PendingVaultRecordChange,
 	changeComp *contract.PendingVaultRecordChange,
 ) (err error) {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	return s.repository.SyncOnReplica(
 		s.currentVaultDir,
 		*s.sotID,
@@ -380,6 +413,9 @@ func (s *Local) GetSyncLatestChangeId() (string, error) {
 }
 
 func (s *Local) SetSyncStateToBeLatest() error {
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
+
 	return s.repository.SetSyncStateToBeLatest(
 		*s.sotID,
 		*s.vaultID,
@@ -389,17 +425,23 @@ func (s *Local) SetSyncStateToBeLatest() error {
 func (s *Local) StoreBlob(
 	data []byte,
 ) error {
-	db := database.New(s.currentVaultDir)
-	err := db.Write(*s.vaultID, data)
-	if err != nil {
-		return err
-	}
+	s.coordinator.BeginWrite()
+	defer s.coordinator.EndWrite()
 
-	return nil
+	db := database.New(s.currentVaultDir)
+
+	return db.Write(*s.vaultID, data)
 }
 
-func (s *Local) Find(vaultRecordID string) (*tacpassentity.VaultRecord, error) {
+func (s *Local) Find(
+	vaultRecordID string,
+) (*tacpassentity.VaultRecord, error) {
 	var vaultRecord tacpassentity.VaultRecord
-	err := s.vaultRecordFile.Find(vaultRecordID, &vaultRecord)
+
+	err := s.vaultRecordFile.Find(
+		vaultRecordID,
+		&vaultRecord,
+	)
+
 	return &vaultRecord, err
 }
