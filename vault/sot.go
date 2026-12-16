@@ -4,16 +4,18 @@ import (
 	"errors"
 	"strings"
 
-	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	"github.com/tacenva/tacenva-core/genericerror"
 	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/util/credential"
 	"github.com/tacenva/tacpass-core/contract"
-	tacpassentity "github.com/tacenva/tacpass-core/entity"
 	"github.com/tacenva/tacpass-core/internal/vaultaccess"
 	"github.com/tacenva/tacpass-core/vaultrecord"
 	"gorm.io/gorm"
+
+	tacenvacontract "github.com/tacenva/tacenva-core/contract"
+	tacenvaentity "github.com/tacenva/tacenva-core/entity"
+	tacpassentity "github.com/tacenva/tacpass-core/entity"
 )
 
 type SotService struct {
@@ -420,8 +422,7 @@ func (s *SotService) filterAllowedChangesOnly(
 
 func (s *SotService) Sync(
 	authorizedUser *tacenvaentity.User,
-	sotStartChangeID string,
-	limit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 	replicaChanges *contract.PendingVaultChange,
 ) (*contract.PendingVaultChange, error) {
 	s.coordinator.BeginWrite()
@@ -441,8 +442,7 @@ func (s *SotService) Sync(
 
 	sotChanges, err := s.GetChangesAfter(
 		authorizedUser,
-		sotStartChangeID,
-		limit,
+		changeMetadata,
 	)
 	if err != nil {
 		return nil, err
@@ -498,14 +498,12 @@ func (s *SotService) GetWrappedKey(
 
 func (s *SotService) GetChangesAfter(
 	authorizedUser *tacenvaentity.User,
-	syncLastChangeID string,
-	syncLimit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 ) (*contract.PendingVaultChange, error) {
 	changes, err := s.syncService.GetChangesAfter(
 		authorizedUser.AccessUnit.SotID,
 		syncEntityVault,
-		syncLastChangeID,
-		syncLimit,
+		changeMetadata,
 	)
 	if err != nil {
 		return nil, err
@@ -541,7 +539,7 @@ func (s *SotService) GetChangesAfter(
 func (s *SotService) GetChangeCount(
 	authorizedUser *tacenvaentity.User,
 	syncLastChangeID string,
-) (*contract.PendingTotalChanges, error) {
+) (*tacenvacontract.ChangeMetadata, error) {
 	totalVaultChanges, err := s.syncService.GetChangeCount(
 		authorizedUser.AccessUnit.SotID,
 		syncEntityVault,
@@ -551,7 +549,8 @@ func (s *SotService) GetChangeCount(
 		return nil, err
 	}
 
-	return &contract.PendingTotalChanges{
-		Count: totalVaultChanges,
+	return &tacenvacontract.ChangeMetadata{
+		Count:    totalVaultChanges,
+		ChangeID: syncLastChangeID,
 	}, nil
 }

@@ -21,7 +21,3 @@ type PendingVaultRecordChange struct {
 	SyncChanges      []tacenvaentity.SyncChange `json:"sync_changes"`
 	EncryptedRecords map[string][]byte          `json:"encrypted_records,omitempty"`
 }
-
-type PendingTotalChanges struct {
-	Count int64 `json:"count"`
-}

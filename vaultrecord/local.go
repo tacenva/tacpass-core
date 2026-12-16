@@ -4,13 +4,15 @@ import (
 	"strings"
 
 	"github.com/tacenva/database"
-	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/transactionmanager"
 	"github.com/tacenva/tacpass-core/contract"
-	tacpassentity "github.com/tacenva/tacpass-core/entity"
 	"gorm.io/gorm"
+
+	tacenvacontract "github.com/tacenva/tacenva-core/contract"
+	tacenvaentity "github.com/tacenva/tacenva-core/entity"
+	tacpassentity "github.com/tacenva/tacpass-core/entity"
 )
 
 type Local struct {
@@ -345,22 +347,19 @@ func (s *Local) List() ([]tacpassentity.VaultRecord, error) {
 }
 
 func (s *Local) GetChangesAfter(
-	startID string,
-	limit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 ) (*contract.PendingVaultRecordChange, error) {
 	return s.repository.GetChangesAfter(
 		s.currentVaultDir,
 		*s.vaultID,
 		*s.sotID,
-		startID,
-		limit,
+		changeMetadata,
 	)
 }
 
 func (s *Local) SyncOnSot(
 	authorizer *tacenvaentity.User,
-	sotStartChangeID string,
-	limit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 	replicaChanges *contract.PendingVaultRecordChange,
 ) (err error) {
 	s.coordinator.BeginWrite()
@@ -371,8 +370,7 @@ func (s *Local) SyncOnSot(
 		s.currentVaultDir,
 		*s.sotID,
 		*s.vaultID,
-		sotStartChangeID,
-		limit,
+		changeMetadata,
 		replicaChanges,
 	)
 }

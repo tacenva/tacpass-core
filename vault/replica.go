@@ -8,7 +8,6 @@ import (
 
 	"github.com/oklog/ulid/v2"
 	"github.com/tacenva/database"
-	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	"github.com/tacenva/tacenva-core/genericerror"
 	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
@@ -17,9 +16,12 @@ import (
 	"github.com/tacenva/tacenva-core/util/keyring"
 	"github.com/tacenva/tacpass-core/contract"
 	"github.com/tacenva/tacpass-core/entity"
-	tacpassentity "github.com/tacenva/tacpass-core/entity"
 	"github.com/tacenva/tacpass-core/vaultrecord"
 	"gorm.io/gorm"
+
+	tacenvacontract "github.com/tacenva/tacenva-core/contract"
+	tacenvaentity "github.com/tacenva/tacenva-core/entity"
+	tacpassentity "github.com/tacenva/tacpass-core/entity"
 )
 
 type ReplicaService struct {
@@ -258,14 +260,12 @@ func (s *ReplicaService) List(
 
 func (s *ReplicaService) GetChangesAfter(
 	sotID string,
-	syncLastChangeID string,
-	syncLimit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 ) (*contract.PendingVaultChange, error) {
 	changes, err := s.syncService.GetChangesAfter(
 		sotID,
 		syncEntityVault,
-		syncLastChangeID,
-		syncLimit,
+		changeMetadata,
 	)
 	if err != nil {
 		return nil, err
@@ -500,7 +500,7 @@ func (s *ReplicaService) GetRecordBlob(
 func (s *ReplicaService) GetChangeCount(
 	sotID string,
 	syncLastChangeID string,
-) (*contract.PendingTotalChanges, error) {
+) (*tacenvacontract.ChangeMetadata, error) {
 	totalVaultChanges, err := s.syncService.GetChangeCount(
 		sotID,
 		syncEntityVault,
@@ -510,7 +510,8 @@ func (s *ReplicaService) GetChangeCount(
 		return nil, err
 	}
 
-	return &contract.PendingTotalChanges{
-		Count: totalVaultChanges,
+	return &tacenvacontract.ChangeMetadata{
+		Count:    totalVaultChanges,
+		ChangeID: syncLastChangeID,
 	}, nil
 }

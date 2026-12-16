@@ -5,7 +5,6 @@ import (
 	tacenvaapp "github.com/tacenva/tacenva-core/app"
 	"github.com/tacenva/tacenva-core/auth"
 	"github.com/tacenva/tacenva-core/backup"
-	"github.com/tacenva/tacenva-core/config"
 	"github.com/tacenva/tacpass-core/internal/vaultaccess"
 	"github.com/tacenva/tacpass-core/vault"
 	"github.com/tacenva/tacpass-core/vaultrecord"
@@ -24,18 +23,8 @@ type Services struct {
 
 func NewServices(
 	appDB *gorm.DB,
-	backupDB *gorm.DB,
-	cfg *config.Config,
-) (*Services, error) {
-	tacenvaService, err := tacenvaapp.NewServices(
-		appDB,
-		backupDB,
-		cfg,
-	)
-	if err != nil {
-		return nil, err
-	}
-
+	tacenvaService *tacenvaapp.Services,
+) *Services {
 	vaultAccessService := vaultaccess.NewService(
 		vaultaccess.NewRepository(appDB),
 		tacenvaService.AccessControl.PublicKeyOfGroups,
@@ -59,5 +48,5 @@ func NewServices(
 		VaultAccess:   vaultAccessService,
 		VaultRecord:   vaultRecordService,
 		Backup:        tacenvaService.BackupService,
-	}, nil
+	}
 }

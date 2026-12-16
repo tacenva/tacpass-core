@@ -6,12 +6,14 @@ import (
 	"strings"
 
 	"github.com/tacenva/database"
-	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/transactionmanager"
 	"github.com/tacenva/tacpass-core/contract"
 	"github.com/tacenva/tacpass-core/entity"
 	"gorm.io/gorm"
+
+	tacenvacontract "github.com/tacenva/tacenva-core/contract"
+	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 )
 
 type repository struct {
@@ -98,8 +100,7 @@ func (r *repository) GetChangesAfter(
 	vaultDir string,
 	vaultID string,
 	sotID string,
-	startID string,
-	limit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 ) (*contract.PendingVaultRecordChange, error) {
 	if vaultID == "" {
 		return nil, ErrVaultIDEmpty
@@ -110,8 +111,7 @@ func (r *repository) GetChangesAfter(
 	changes, err := r.syncService.GetChangesAfter(
 		sotID,
 		entityName,
-		startID,
-		limit,
+		changeMetadata,
 	)
 	if err != nil {
 		return nil, err
@@ -429,8 +429,7 @@ func (r *repository) SyncOnSot(
 	vaultDir string,
 	sotID string,
 	vaultID string,
-	sotStartChangeID string,
-	limit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 	replicaChanges *contract.PendingVaultRecordChange,
 ) (err error) {
 	isAllowed, err := r.IsAllowedToChange(
@@ -449,8 +448,7 @@ func (r *repository) SyncOnSot(
 		vaultDir,
 		vaultID,
 		sotID,
-		sotStartChangeID,
-		limit,
+		changeMetadata,
 	)
 	if err != nil {
 		return err

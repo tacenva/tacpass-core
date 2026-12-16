@@ -4,11 +4,13 @@ import (
 	"strings"
 
 	"github.com/tacenva/database"
-	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 	"github.com/tacenva/tacenva-core/genericerror"
 	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacpass-core/contract"
+
+	tacenvacontract "github.com/tacenva/tacenva-core/contract"
+	tacenvaentity "github.com/tacenva/tacenva-core/entity"
 )
 
 type Remote struct {
@@ -98,23 +100,20 @@ func (s *Remote) StoreBlob(
 
 func (s *Remote) GetChangesAfter(
 	vaultID string,
-	startID string,
-	limit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 ) (*contract.PendingVaultRecordChange, error) {
 	return s.repository.GetChangesAfter(
 		s.vaultDir,
 		vaultID,
 		*s.sotID,
-		startID,
-		limit,
+		changeMetadata,
 	)
 }
 
 func (s *Remote) SyncOnSot(
 	authorizer *tacenvaentity.User,
 	vaultID string,
-	sotStartChangeID string,
-	limit int64,
+	changeMetadata *tacenvacontract.ChangeMetadata,
 	replicaChanges *contract.PendingVaultRecordChange,
 ) error {
 	s.coordinator.BeginWrite()
@@ -137,8 +136,7 @@ func (s *Remote) SyncOnSot(
 		s.vaultDir,
 		*s.sotID,
 		vaultID,
-		sotStartChangeID,
-		limit,
+		changeMetadata,
 		replicaChanges,
 	)
 }
