@@ -9,14 +9,9 @@ import (
 	"gorm.io/gorm"
 )
 
-const syncEntityVault = "vault"
-
 type Service struct {
-	repository         *repository
+	*baseService
 	vaultaccessService *vaultaccess.Service
-	vaultRecordService *vaultrecord.Service
-	syncService        *sync.Service
-	coordinator        *snapshot.Coordinator
 
 	Sot     *SotService
 	Replica *ReplicaService
@@ -39,26 +34,24 @@ func NewService(
 		coordinator,
 	)
 
+	baseService := NewBaseService(
+		repository,
+		vaultrecordService,
+		syncService,
+		coordinator,
+	)
+
 	return &Service{
-		repository:         repository,
-		vaultRecordService: vaultrecordService,
 		vaultaccessService: vaultaccessService,
-		syncService:        syncService,
-		coordinator:        coordinator,
+		baseService:        baseService,
 
 		Sot: NewSotService(
-			repository,
+			baseService,
 			vaultaccessService,
-			vaultrecordService,
-			syncService,
-			coordinator,
 		),
 
 		Replica: NewReplicaService(
-			repository,
-			vaultrecordService,
-			syncService,
-			coordinator,
+			baseService,
 		),
 	}
 }

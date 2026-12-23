@@ -252,13 +252,15 @@ func (r *repository) GetSyncLatestChangeId(
 	sotID string,
 	vaultID string,
 ) (string, error) {
-	entityName := r.getEntityName(vaultID)
 	syncState, err := r.syncService.GetSyncState(
 		sotID,
-		entityName,
+		r.getEntityName(vaultID),
 	)
+	if err != nil {
+		return "", err
+	}
 
-	return syncState.LastChangeID, err
+	return syncState.LastChangeID, nil
 }
 
 func (r *repository) mergePendingVaultRecordChange(
@@ -493,5 +495,25 @@ func (r *repository) SyncOnSot(
 
 			return nil
 		},
+	)
+}
+
+func (r *repository) RecordChange(
+	tx *gorm.DB,
+	lastChangeID *string,
+	vaultID string,
+	recordID string,
+	operation tacenvaentity.SyncOperation,
+	sotID string,
+	changeBy string,
+) error {
+	return r.syncService.RecordChange(
+		tx,
+		lastChangeID,
+		r.getEntityName(vaultID),
+		recordID,
+		operation,
+		sotID,
+		changeBy,
 	)
 }

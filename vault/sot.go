@@ -5,12 +5,10 @@ import (
 	"strings"
 
 	"github.com/tacenva/tacenva-core/genericerror"
-	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/util/credential"
 	"github.com/tacenva/tacpass-core/contract"
 	"github.com/tacenva/tacpass-core/internal/vaultaccess"
-	"github.com/tacenva/tacpass-core/vaultrecord"
 	"gorm.io/gorm"
 
 	tacenvacontract "github.com/tacenva/tacenva-core/contract"
@@ -19,11 +17,8 @@ import (
 )
 
 type SotService struct {
-	repository         *repository
+	*baseService
 	vaultaccessService *vaultaccess.Service
-	vaultRecordService *vaultrecord.Service
-	syncService        *sync.Service
-	coordinator        *snapshot.Coordinator
 
 	vaultDir *string
 }
@@ -33,19 +28,19 @@ func (s *SotService) SetConfig(vaultDir string) {
 }
 
 func NewSotService(
-	repository *repository,
+	baseService *baseService,
 	vaultaccessService *vaultaccess.Service,
-	vaultRecordService *vaultrecord.Service,
-	syncService *sync.Service,
-	coordinator *snapshot.Coordinator,
 ) *SotService {
 	return &SotService{
-		repository:         repository,
+		baseService:        baseService,
 		vaultaccessService: vaultaccessService,
-		vaultRecordService: vaultRecordService,
-		syncService:        syncService,
-		coordinator:        coordinator,
 	}
+}
+
+func (s *SotService) AllAccessGroup(
+	sotID string,
+) ([]tacenvaentity.AccessGroup, error) {
+	return s.vaultaccessService.AllAccessGroup(sotID)
 }
 
 func (s *SotService) create(
@@ -422,7 +417,6 @@ func (s *SotService) filterAllowedChangesOnly(
 
 func (s *SotService) Sync(
 	authorizedUser *tacenvaentity.User,
-	// changeMetadata *tacenvacontract.ChangeMetadata,
 	replicaChanges *contract.PendingVaultChange,
 ) (*contract.PendingVaultChange, error) {
 	s.coordinator.BeginWrite()

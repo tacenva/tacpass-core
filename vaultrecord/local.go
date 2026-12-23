@@ -4,8 +4,6 @@ import (
 	"strings"
 
 	"github.com/tacenva/database"
-	"github.com/tacenva/tacenva-core/snapshot"
-	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/transactionmanager"
 	"github.com/tacenva/tacpass-core/contract"
 	"gorm.io/gorm"
@@ -16,9 +14,7 @@ import (
 )
 
 type Local struct {
-	syncService *sync.Service
-	repository  *repository
-	coordinator *snapshot.Coordinator
+	*baseService
 
 	currentVaultDir    string
 	vaultID            *string
@@ -32,13 +28,10 @@ type Local struct {
 }
 
 func NewLocalService(
-	repository *repository,
-	coordinator *snapshot.Coordinator,
+	baseService *baseService,
 ) *Local {
 	return &Local{
-		repository:     repository,
-		syncService:    repository.syncService,
-		coordinator:    coordinator,
+		baseService:    baseService,
 		VaultFileExist: false,
 	}
 }
@@ -248,10 +241,10 @@ func (s *Local) create(
 				return err
 			}
 
-			if err := s.syncService.RecordChange(
+			if err := s.repository.RecordChange(
 				gormTx,
 				lastChangeID,
-				*s.entityName,
+				*s.vaultID,
 				*recordID,
 				tacenvaentity.OperationCreate,
 				*s.sotID,
@@ -286,10 +279,10 @@ func (s *Local) update(
 				return err
 			}
 
-			if err := s.syncService.RecordChange(
+			if err := s.repository.RecordChange(
 				gormTx,
 				lastChangeID,
-				*s.entityName,
+				*s.vaultID,
 				recordID,
 				tacenvaentity.OperationUpdate,
 				*s.sotID,
@@ -316,10 +309,10 @@ func (s *Local) delete(
 				return err
 			}
 
-			if err := s.syncService.RecordChange(
+			if err := s.repository.RecordChange(
 				gormTx,
 				lastChangeID,
-				*s.entityName,
+				*s.vaultID,
 				recordID,
 				tacenvaentity.OperationDelete,
 				*s.sotID,
@@ -394,20 +387,18 @@ func (s *Local) SyncOnReplica(
 func (s *Local) GetChangeCount(
 	startID string,
 ) (int64, error) {
-	return s.syncService.GetChangeCount(
+	return s.repository.GetChangeCount(
 		*s.sotID,
-		*s.entityName,
+		*s.vaultID,
 		startID,
 	)
 }
 
 func (s *Local) GetSyncLatestChangeId() (string, error) {
-	syncState, err := s.syncService.GetSyncState(
+	return s.repository.GetSyncLatestChangeId(
 		*s.sotID,
-		*s.entityName,
+		*s.vaultID,
 	)
-
-	return syncState.LastChangeID, err
 }
 
 func (s *Local) SetSyncStateToBeLatest() error {

@@ -36,19 +36,22 @@ func NewService(
 	) (bool, error),
 	coordinator *snapshot.Coordinator,
 ) *Service {
+	baseService := NewBaseService(
+		repository,
+		coordinator,
+	)
+
 	return &Service{
 		repository:  repository,
 		coordinator: coordinator,
 
 		Local: NewLocalService(
-			repository,
-			coordinator,
+			baseService,
 		),
 
 		Remote: NewRemoteService(
-			repository,
+			baseService,
 			vaultAccessExists,
-			coordinator,
 		),
 
 		vaultAccessExists: vaultAccessExists,

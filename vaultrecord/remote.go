@@ -5,8 +5,6 @@ import (
 
 	"github.com/tacenva/database"
 	"github.com/tacenva/tacenva-core/genericerror"
-	"github.com/tacenva/tacenva-core/snapshot"
-	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacpass-core/contract"
 
 	tacenvacontract "github.com/tacenva/tacenva-core/contract"
@@ -14,9 +12,7 @@ import (
 )
 
 type Remote struct {
-	syncService *sync.Service
-	repository  *repository
-	coordinator *snapshot.Coordinator
+	*baseService
 
 	vaultDir        string
 	vaultRecordFile *database.DatabaseFile
@@ -29,18 +25,15 @@ type Remote struct {
 }
 
 func NewRemoteService(
-	repository *repository,
+	baseService *baseService,
 	vaultAccessExists func(
 		vaultID string,
 		accessGroupID string,
 	) (bool, error),
-	coordinator *snapshot.Coordinator,
 ) *Remote {
 	return &Remote{
-		repository:        repository,
-		syncService:       repository.syncService,
+		baseService:       baseService,
 		vaultAccessExists: vaultAccessExists,
-		coordinator:       coordinator,
 	}
 }
 
@@ -145,9 +138,9 @@ func (s *Remote) GetChangeCount(
 	vaultID string,
 	startID string,
 ) (int64, error) {
-	return s.syncService.GetChangeCount(
+	return s.repository.GetChangeCount(
 		*s.sotID,
-		s.repository.getEntityName(vaultID),
+		vaultID,
 		startID,
 	)
 }
@@ -155,10 +148,8 @@ func (s *Remote) GetChangeCount(
 func (s *Remote) GetSyncLatestChangeId(
 	vaultID string,
 ) (string, error) {
-	syncState, err := s.syncService.GetSyncState(
+	return s.repository.GetSyncLatestChangeId(
 		*s.sotID,
-		s.repository.getEntityName(vaultID),
+		vaultID,
 	)
-
-	return syncState.LastChangeID, err
 }

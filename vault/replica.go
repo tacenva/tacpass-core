@@ -9,14 +9,12 @@ import (
 	"github.com/oklog/ulid/v2"
 	"github.com/tacenva/database"
 	"github.com/tacenva/tacenva-core/genericerror"
-	"github.com/tacenva/tacenva-core/snapshot"
 	"github.com/tacenva/tacenva-core/sync"
 	"github.com/tacenva/tacenva-core/transactionmanager"
 	"github.com/tacenva/tacenva-core/util/credential"
 	"github.com/tacenva/tacenva-core/util/keyring"
 	"github.com/tacenva/tacpass-core/contract"
 	"github.com/tacenva/tacpass-core/entity"
-	"github.com/tacenva/tacpass-core/vaultrecord"
 	"gorm.io/gorm"
 
 	tacenvacontract "github.com/tacenva/tacenva-core/contract"
@@ -25,10 +23,7 @@ import (
 )
 
 type ReplicaService struct {
-	vaultRecordService *vaultrecord.Service
-	syncService        *sync.Service
-	repository         *repository
-	coordinator        *snapshot.Coordinator
+	*baseService
 
 	currentVaultDir *string
 	tacenvaDB       *database.DB
@@ -37,17 +32,11 @@ type ReplicaService struct {
 }
 
 func NewReplicaService(
-	repository *repository,
-	vaultRecordService *vaultrecord.Service,
-	syncService *sync.Service,
-	coordinator *snapshot.Coordinator,
+	baseService *baseService,
 ) *ReplicaService {
 	return &ReplicaService{
-		vaultRecordService: vaultRecordService,
-		syncService:        syncService,
-		repository:         repository,
-		coordinator:        coordinator,
-		changeBy:           "local",
+		baseService: baseService,
+		changeBy:    "local",
 	}
 }
 
