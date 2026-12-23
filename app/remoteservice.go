@@ -45,7 +45,7 @@ func NewRemoteServices(
 	vaultService := vault.NewSotService(
 		vault.NewBaseService(
 			vault.NewRepository(appDB),
-			vaultrecordService,
+			vaultrecordService.Local,
 			tacenvaService.SyncService,
 			tacenvaService.Coordinator,
 		),

@@ -115,7 +115,7 @@ func (s *ReplicaService) Create(
 		return err
 	}
 
-	if err := s.vaultRecordService.Local.Init(
+	if err := s.vaultRecordService.Init(
 		*s.currentVaultDir,
 		vault.ID,
 		vaultKey,

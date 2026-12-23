@@ -20,19 +20,21 @@ type Service struct {
 func NewService(
 	repository *repository,
 	vaultaccessService *vaultaccess.Service,
+	vaultrecordService *vaultrecord.Local,
 	syncService *sync.Service,
 	coordinator *snapshot.Coordinator,
 ) *Service {
-	vaultrecordRepository := vaultrecord.NewRepository(
-		repository.db,
-		syncService,
-	)
+	// vaultrecordRepository := vaultrecord.NewRepository(
+	// 	repository.db,
+	// 	syncService,
+	// )
 
-	vaultrecordService := vaultrecord.NewService(
-		vaultrecordRepository,
-		vaultaccessService.Exists,
-		coordinator,
-	)
+	// vaultrecordService := vaultrecord.NewLocalService(
+	// 	vaultrecord.NewBaseService(
+	// 		vaultrecordRepository,
+	// 		coordinator,
+	// 	),
+	// )
 
 	baseService := NewBaseService(
 		repository,
@@ -54,10 +56,6 @@ func NewService(
 			baseService,
 		),
 	}
-}
-
-func (s *Service) GetVaultRecordService() *vaultrecord.Service {
-	return s.vaultRecordService
 }
 
 func (s *Service) GetSyncLatestChangeID(

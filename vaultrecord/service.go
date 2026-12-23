@@ -57,15 +57,3 @@ func NewService(
 		vaultAccessExists: vaultAccessExists,
 	}
 }
-
-// Destroy is called by an enclosing vault operation.
-// The caller must already hold the snapshot write lock.
-func (s *Service) Destroy(
-	vaultDir string,
-	vaultID string,
-) error {
-	return s.repository.Destroy(
-		vaultDir,
-		vaultID,
-	)
-}

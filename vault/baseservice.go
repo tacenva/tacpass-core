@@ -10,14 +10,14 @@ const syncEntityVault = "vault"
 
 type baseService struct {
 	repository         *repository
-	vaultRecordService *vaultrecord.Service
+	vaultRecordService *vaultrecord.Local
 	syncService        *sync.Service
 	coordinator        *snapshot.Coordinator
 }
 
 func NewBaseService(
 	repository *repository,
-	vaultRecordService *vaultrecord.Service,
+	vaultRecordService *vaultrecord.Local,
 	syncService *sync.Service,
 	coordinator *snapshot.Coordinator,
 ) *baseService {

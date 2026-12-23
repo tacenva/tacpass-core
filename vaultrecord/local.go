@@ -434,3 +434,15 @@ func (s *Local) Find(
 
 	return &vaultRecord, err
 }
+
+// Destroy is called by an enclosing vault operation.
+// The caller must already hold the snapshot write lock.
+func (s *Local) Destroy(
+	vaultDir string,
+	vaultID string,
+) error {
+	return s.repository.Destroy(
+		vaultDir,
+		vaultID,
+	)
+}

@@ -32,14 +32,22 @@ func NewServices(
 		tacenvaService.AccessControl.SyncGroups,
 	)
 
-	vaultService := vault.NewService(
-		vault.NewRepository(appDB),
-		vaultAccessService,
-		tacenvaService.SyncService,
+	vaultRecordService := vaultrecord.NewService(
+		vaultrecord.NewRepository(
+			appDB,
+			tacenvaService.SyncService,
+		),
+		vaultAccessService.Exists,
 		tacenvaService.Coordinator,
 	)
 
-	vaultRecordService := vaultService.GetVaultRecordService()
+	vaultService := vault.NewService(
+		vault.NewRepository(appDB),
+		vaultAccessService,
+		vaultRecordService.Local,
+		tacenvaService.SyncService,
+		tacenvaService.Coordinator,
+	)
 
 	return &Services{
 		Auth:          tacenvaService.Auth,
