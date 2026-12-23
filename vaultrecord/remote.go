@@ -113,7 +113,7 @@ func (s *Remote) GetChangesAfter(
 func (s *Remote) SyncOnSot(
 	authorizer *tacenvaentity.User,
 	vaultID string,
-	changeMetadata *tacenvacontract.ChangeMetadata,
+	// changeMetadata *tacenvacontract.ChangeMetadata,
 	replicaChanges *contract.PendingVaultRecordChange,
 ) error {
 	s.coordinator.BeginWrite()
@@ -136,7 +136,7 @@ func (s *Remote) SyncOnSot(
 		s.vaultDir,
 		*s.sotID,
 		vaultID,
-		changeMetadata,
+		replicaChanges.Metadata,
 		replicaChanges,
 	)
 }

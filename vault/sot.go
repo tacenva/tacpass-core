@@ -422,7 +422,7 @@ func (s *SotService) filterAllowedChangesOnly(
 
 func (s *SotService) Sync(
 	authorizedUser *tacenvaentity.User,
-	changeMetadata *tacenvacontract.ChangeMetadata,
+	// changeMetadata *tacenvacontract.ChangeMetadata,
 	replicaChanges *contract.PendingVaultChange,
 ) (*contract.PendingVaultChange, error) {
 	s.coordinator.BeginWrite()
@@ -442,7 +442,7 @@ func (s *SotService) Sync(
 
 	sotChanges, err := s.GetChangesAfter(
 		authorizedUser,
-		changeMetadata,
+		replicaChanges.Metadata,
 	)
 	if err != nil {
 		return nil, err
