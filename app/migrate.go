@@ -49,19 +49,30 @@ func Migrate(db *gorm.DB) error {
 				&tacpassentity.VaultAccess{},
 			}
 
+			schemaExists := true
+
 			for _, model := range models {
 				if !tx.Migrator().HasTable(model) {
-					return fmt.Errorf(
-						"initial schema incomplete: missing table for %T",
-						model,
-					)
+					schemaExists = false
+					break
 				}
+			}
+
+			if !schemaExists {
+				if err := tx.AutoMigrate(models...); err != nil {
+					return err
+				}
+			}
+
+			migrationName := "baseline_existing_schema"
+			if !schemaExists {
+				migrationName = "initial_schema"
 			}
 
 			return tx.Create(&entity.SchemaMigration{
 				Module:    migrationModule,
 				Version:   1,
-				Name:      "baseline_existing_schema",
+				Name:      migrationName,
 				AppliedAt: time.Now(),
 			}).Error
 		}
